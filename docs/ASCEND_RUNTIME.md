@@ -7,7 +7,7 @@ This fork adds an independent inference package for Hugging Face-format LLaVA ch
 | Checkpoint family | Runtime inputs | Local evidence |
 | --- | --- | --- |
 | LLaVA 1.5 (`llava`) | Text, one image, chat history | Offline CPU integration with a generated tiny LLaVA checkpoint and actual Transformers generation |
-| LLaVA-NeXT (`llava_next`) | Text, one image, chat history | Uses the Transformers NeXT-specific model/processor contract. Real checkpoint replay remains pending |
+| LLaVA-NeXT (`llava_next`) | Text, one image, chat history | Offline CPU integration with a generated tiny NeXT checkpoint. A published NeXT checkpoint replay remains pending |
 | LLaVA-OneVision (`llava_onevision`) | Text, up to four images, or one short video. Each request can include chat history | Public 0.5B checkpoint exercised on CPU with single-image, multi-image, follow-up, and video inputs |
 | Ascend `npu:<index>` and NVIDIA `cuda:<index>` | Same runtime API and explicit device placement | Device selection and failure behavior tested in software. PG on-card generation and performance measurements remain pending |
 

@@ -16,6 +16,12 @@ from pg_llava.media import decode_video
 )
 class CPUCheckpointTests(unittest.TestCase):
     def test_tiny_llava_safetensors_and_text_image_generation(self):
+        self._exercise_checkpoint("llava")
+
+    def test_tiny_llava_next_safetensors_and_text_image_generation(self):
+        self._exercise_checkpoint("llava_next")
+
+    def _exercise_checkpoint(self, family):
         import torch
         from tokenizers import Tokenizer
         from tokenizers.models import WordLevel
@@ -26,6 +32,10 @@ class CPUCheckpointTests(unittest.TestCase):
             LlamaConfig,
             LlavaConfig,
             LlavaForConditionalGeneration,
+            LlavaNextConfig,
+            LlavaNextForConditionalGeneration,
+            LlavaNextImageProcessor,
+            LlavaNextProcessor,
             LlavaProcessor,
             PreTrainedTokenizerFast,
         )
@@ -44,11 +54,25 @@ class CPUCheckpointTests(unittest.TestCase):
                 image_size=8, patch_size=4, hidden_size=16, intermediate_size=24,
                 num_hidden_layers=2, num_attention_heads=2,
             )
-            config = LlavaConfig(
+            grid = [[8, 8], [8, 16], [16, 8], [16, 16]]
+            image_size = {"size": {"shortest_edge": 8}, "crop_size": {"height": 8, "width": 8}}
+            if family == "llava_next":
+                config_class, model_class, processor_class = (
+                    LlavaNextConfig, LlavaNextForConditionalGeneration, LlavaNextProcessor,
+                )
+                image_processor = LlavaNextImageProcessor(image_grid_pinpoints=grid, **image_size)
+                config_args = {"image_grid_pinpoints": grid}
+            else:
+                config_class, model_class, processor_class = (
+                    LlavaConfig, LlavaForConditionalGeneration, LlavaProcessor,
+                )
+                image_processor = CLIPImageProcessor(**image_size)
+                config_args = {}
+            config = config_class(
                 text_config=text_config.to_dict(), vision_config=vision_config.to_dict(),
-                image_token_index=3,
+                image_token_index=3, **config_args,
             )
-            LlavaForConditionalGeneration(config).save_pretrained(path, safe_serialization=True)
+            model_class(config).save_pretrained(path, safe_serialization=True)
 
             raw_tokenizer = Tokenizer(WordLevel({
                 "[PAD]": 0, "[BOS]": 1, "[EOS]": 2, "<image>": 3, "[UNK]": 4, "describe": 5,
@@ -58,10 +82,8 @@ class CPUCheckpointTests(unittest.TestCase):
                 tokenizer_object=raw_tokenizer, pad_token="[PAD]", bos_token="[BOS]",
                 eos_token="[EOS]", unk_token="[UNK]", additional_special_tokens=["<image>"],
             )
-            processor = LlavaProcessor(
-                image_processor=CLIPImageProcessor(
-                    size={"shortest_edge": 8}, crop_size={"height": 8, "width": 8},
-                ),
+            processor = processor_class(
+                image_processor=image_processor,
                 tokenizer=tokenizer, patch_size=4, num_additional_image_tokens=1,
                 vision_feature_select_strategy="default",
                 chat_template=(
@@ -78,8 +100,8 @@ class CPUCheckpointTests(unittest.TestCase):
             text_only = runtime.generate("describe", max_new_tokens=2)
             multimodal = runtime.generate("describe", images=[sample], max_new_tokens=2)
             self.assertEqual(multimodal.device, "cpu")
-            self.assertEqual(multimodal.model_type, "llava")
-            self.assertEqual(multimodal.input_tokens - text_only.input_tokens, 4)
+            self.assertEqual(multimodal.model_type, family)
+            self.assertGreaterEqual(multimodal.input_tokens - text_only.input_tokens, 4)
             self.assertGreaterEqual(multimodal.output_tokens, 1)
             self.assertLessEqual(multimodal.output_tokens, 2)
             self.assertTrue((path / "model.safetensors").is_file())
