@@ -5,3 +5,4 @@ export PYTHONDONTWRITEBYTECODE=1
 python -m unittest discover -s ascend/tests -v
 python -m unittest discover -s pg_documents/tests -v
 python -m unittest discover -s pg_eval/tests -v
+python -m unittest discover -s pg_acceptance/tests -v

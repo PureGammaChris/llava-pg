@@ -7,6 +7,8 @@ This fork adds a standalone runtime for LLaVA, LLaVA-NeXT and LLaVA-OneVision ch
 | [Inference and hardware qualification](docs/ASCEND_RUNTIME.md) | Device preflight, single- and multi-image inference, visual chat, short video and serial profiling |
 | [Scanned document workflow](pg_documents/README.md) | PDF rasterization, a synthetic Chinese scan, OCR field and table extraction, strict JSON verification |
 | [Reproducible evaluation](pg_eval/README.md) | Held-out task splits by source group, label isolation, deterministic verification and model comparisons |
+| [Paired accelerator acceptance](pg_acceptance/README.md) | Record matching weights, task fingerprints and quality and latency evidence across Ascend and CUDA |
+| [Public-weight CPU smoke](docs/CPU_SMOKE_EVIDENCE.md) | Raw paired OCR, tables and counting outputs, plus a native MP4 inference |
 | [Qwen-VL companion fork](https://github.com/PureGammaChris/qwen-vl-pg) | Accelerator serving, Qwen3-VL LoRA, quantization and response distillation workflows |
 
 **Validation status** — The public OneVision 0.5B checkpoint ran text and visual inference on CPU. Local tests also exercise tiny LLaVA and LLaVA-NeXT checkpoints. Ascend and CUDA launch paths need full on-device qualification. The model smoke observations establish integration on synthetic inputs. They do not establish real-document OCR accuracy or accelerator performance.
