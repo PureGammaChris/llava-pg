@@ -108,4 +108,6 @@ The [vLLM Ascend model guide](https://docs.vllm.ai/projects/ascend/en/v0.27.1rc/
 
 ### CPU smoke observations
 
+The [CPU evidence record](CPU_SMOKE_EVIDENCE.md) includes raw outputs and strict scores for image counting, OCR and table counterfactuals and a reproducible short-video command.
+
 The public 0.5B OneVision checkpoint at the revision above was exercised with torch 2.8.0+cpu and Transformers 4.57.6. The model answered `Red` for a synthetic red-square image and correctly carried the image into a later chat turn. Given two separate red and blue square images, the model reported both colors in order. On a two-second synthetic MP4 going from red to blue, the native video branch generated both colors in the correct order. These are command and model integration checks on simple fixtures. They do not establish real-world quality or accelerator performance.
