@@ -1,5 +1,8 @@
 ## Data
 
+> **Maintained by PG.**
+> PG maintains this copy of the upstream documentation in this repository. Original authorship and attribution are retained.
+
 | Data file name | Size |
 | --- | ---: |
 | [llava_instruct_150k.json](https://huggingface.co/datasets/liuhaotian/LLaVA-Instruct-150K/blob/main/llava_instruct_150k.json) | 229 MB |

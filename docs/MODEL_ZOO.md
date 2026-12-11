@@ -1,5 +1,8 @@
 # Model Zoo
 
+> **Maintained by PG.**
+> PG maintains this copy of the upstream documentation in this repository. Original authorship and attribution are retained.
+
 **To Use LLaVA-1.6 checkpoints, your llava package version must be newer than 1.2.0. [Instructions](https://github.com/haotian-liu/LLaVA#upgrade-to-latest-code-base) on how to upgrade.**
 
 If you are interested in including any other details in Model Zoo, please open an issue :)

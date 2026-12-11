@@ -1,5 +1,7 @@
 # Scanned document intake and structured extraction
 
+> **Maintained by PG.**
+
 This local pipeline converts a PDF, PNG, or JPEG into page PNGs and a hash manifest. It is a preprocessing and verification layer for the [LLaVA runtime](../docs/ASCEND_RUNTIME.md). It does not read the PDF text layer. The model only sees the selected page and a prompt with field names. Reference answers stay outside the model-facing input.
 
 ```sh

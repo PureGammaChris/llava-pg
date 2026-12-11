@@ -1,5 +1,7 @@
 # Multipage document workflow CPU evidence
 
+> **Maintained by PG.**
+
 The document CLI processed a raster-only, two-page synthetic PDF using the [public OneVision 0.5B checkpoint](CPU_SMOKE_EVIDENCE.md). Both pages had the same dispatch-slip layout, with a different large numeric code on each. The workflow rendered both pages at 72 DPI, loaded the model once, and generated an independent response for each page in document order.
 
 | Page | Printed code | Code in generated response | Strict response validation |

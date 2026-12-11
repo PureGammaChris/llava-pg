@@ -1,5 +1,8 @@
 # Run LLaVA on Windows
 
+> **Maintained by PG.**
+> PG maintains this copy of the upstream documentation in this repository. Original authorship and attribution are retained.
+
 *NOTE: LLaVA on Windows is not fully supported. Currently we only support 16-bit inference. For a more complete support, please use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) for now. More functionalities on Windows is to be added soon, stay tuned.*
 
 ## Installation

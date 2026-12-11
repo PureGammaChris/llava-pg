@@ -1,5 +1,7 @@
 # Multipage visual document extraction
 
+> **Maintained by PG.**
+
 PG's document workflow runs LLaVA on one local PDF or an explicitly ordered collection of PNG and JPEG pages. It loads the model once after validating and rasterizing the input. Each page is sent once with its own page-numbered prompt. Field and table results are validated independently, with source evidence carried into the document report.
 
 ## Install and run

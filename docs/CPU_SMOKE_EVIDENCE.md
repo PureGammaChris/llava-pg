@@ -1,5 +1,7 @@
 # OneVision CPU evidence
 
+> **Maintained by PG.**
+
 This record covers one public checkpoint and a small synthetic evaluation. It shows what the runtime generated and which outputs met the verifier contract. Real-document OCR, comparison across frontier models, and Ascend or CUDA performance require separate evidence.
 
 ## What the model returned

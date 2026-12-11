@@ -1,5 +1,8 @@
 # Customize Components in LLaVA
 
+> **Maintained by PG.**
+> PG maintains this copy of the upstream documentation in this repository. Original authorship and attribution are retained.
+
 This is an initial guide on how to replace the LLMs, visual encoders, etc. with your choice of components.
 
 ## LLM
