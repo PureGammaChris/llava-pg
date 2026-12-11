@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "pg-llava-runtime"
 version = "0.1.0"
 description = "Single-device LLaVA inference and validation for Huawei Ascend, CUDA and CPU"
+readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -14,6 +15,11 @@ dependencies = ["Pillow>=11.3,<14"]
 [project.optional-dependencies]
 model = ["transformers==4.57.6", "accelerate>=1.0,<2", "safetensors>=0.4.5,<1"]
 video = ["av>=13,<18", "numpy>=1.24,<3"]
+
+[project.urls]
+Repository = "https://github.com/PureGammaChris/llava-pg"
+Documentation = "https://github.com/PureGammaChris/llava-pg/blob/main/docs/ASCEND_RUNTIME.md"
+Releases = "https://github.com/PureGammaChris/llava-pg/releases"
 
 [project.scripts]
 pg-llava = "pg_llava.cli:main"

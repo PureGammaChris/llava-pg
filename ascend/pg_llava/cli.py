@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+from importlib.metadata import PackageNotFoundError, version
 import json
 from pathlib import Path
 import sys
@@ -16,8 +17,16 @@ from .runtime import LlavaRuntime, RuntimeConfig, Turn
 _MAX_CONVERSATION_FILE = 64 * 1024
 
 
+def _version_label() -> str:
+    try:
+        return version("pg-llava-runtime")
+    except PackageNotFoundError:
+        return "uninstalled source"
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="pg-llava", description=__doc__)
+    parser.add_argument("--version", action="version", version=f"%(prog)s {_version_label()}")
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument("--device", default="npu:0", help="npu:<index>, cuda:<index>, or cpu")
     shared.add_argument(

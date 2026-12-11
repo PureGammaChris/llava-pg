@@ -220,6 +220,17 @@ class CLITests(unittest.TestCase):
     metadata = {"device": "cpu", "model_type": "llava"}
     result = Generation("answer", "cpu", "llava", 10, 2, 4.0, 25.0, 30.0)
 
+    def test_prints_distribution_version_without_selecting_device(self):
+        stdout = StringIO()
+        with patch("pg_llava.cli.version", return_value="0.1.0") as installed:
+            with patch("pg_llava.cli.select_device") as select:
+                with redirect_stdout(stdout), self.assertRaises(SystemExit) as exit_code:
+                    main(["--version"])
+        self.assertEqual(exit_code.exception.code, 0)
+        self.assertEqual(stdout.getvalue(), "pg-llava 0.1.0\n")
+        installed.assert_called_once_with("pg-llava-runtime")
+        select.assert_not_called()
+
     def test_json_contract(self):
         runtime = SimpleNamespace(chat=Mock(return_value=self.result), metadata=self.metadata)
         output = StringIO()

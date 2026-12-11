@@ -19,6 +19,8 @@ Install the [Ascend runtime](docs/ASCEND_RUNTIME.md) on a supported host and sel
 
 Run the software checks from the repository root with `bash scripts/check-pg-llava.sh`.
 
+See [releases and package builds](docs/RELEASING.md) for installable artifacts and verification commands.
+
 ---
 
 # 🌋 LLaVA: Large Language and Vision Assistant
