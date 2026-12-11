@@ -1,19 +1,23 @@
 # LLaVA PG
 
-This fork adds a standalone runtime for LLaVA, LLaVA-NeXT and LLaVA-OneVision checkpoints, with explicit Huawei Ascend (CANN and torch_npu), NVIDIA CUDA and CPU paths. Upstream model recipes and weights remain attributed to the original projects.
+**Maintained by PG.** LLaVA PG adapts the upstream LLaVA family for local visual inference and document processing. Its primary accelerator path uses Huawei Ascend with CANN and TorchNPU. CPU verification and a separate NVIDIA CUDA path remain available. The upstream projects retain credit for their models, weights and research.
+
+[中文项目介绍和昇腾启动](README_CN.md)
 
 | Start here | What it covers |
 | --- | --- |
-| [Inference and hardware qualification](docs/ASCEND_RUNTIME.md) | Device preflight, single- and multi-image inference, visual chat, short video and serial profiling |
-| [Scanned document workflow](pg_documents/README.md) | PDF rasterization, a synthetic Chinese scan, OCR field and table extraction, strict JSON verification |
-| [Reproducible evaluation](pg_eval/README.md) | Held-out task splits by source group, label isolation, deterministic verification and model comparisons |
-| [Paired accelerator acceptance](pg_acceptance/README.md) | Record matching weights, task fingerprints and quality and latency evidence across Ascend and CUDA |
-| [Public-weight CPU smoke](docs/CPU_SMOKE_EVIDENCE.md) | Raw paired OCR, tables and counting outputs, plus a native MP4 inference |
-| [Qwen-VL companion fork](https://github.com/PureGammaChris/qwen-vl-pg) | Accelerator serving, Qwen3-VL LoRA, quantization and response distillation workflows |
+| [Huawei Ascend quickstart](README_CN.md#在华为昇腾卡上运行) | Launch the runtime and extract fields from images or multipage PDFs |
+| [Multipage document workflow](pg_document_workflow/README.md) | Page-level OCR and table evidence, cross-page conflict handling and table reconstruction |
+| [Human review](pg_document_review/README.md) | Resolve missing or conflicting fields with page-level evidence and an auditable receipt |
+| [Dataset preparation](pg_dataset/README.md) | Grouped splits, media integrity, and separate model-facing inputs and reference labels |
+| [Visual evaluation](pg_eval/README.md) | OCR, tables, grounding and code-verified temporal counterfactuals |
+| [Runtime and alternate device setup](docs/ASCEND_RUNTIME.md) | CANN and TorchNPU, explicit device selection, OneVision images and short video |
+| [Document workflow CPU evidence](docs/DOCUMENT_WORKFLOW_CPU_EVIDENCE.md) | Actual two-page OneVision PDF inference and retained validation outcomes |
+| [Public-weight CPU evidence](docs/CPU_SMOKE_EVIDENCE.md) | Raw paired outputs, whole-output grading and a native MP4 observation |
 
-**Validation status** — The public OneVision 0.5B checkpoint ran text and visual inference on CPU. Local tests also exercise tiny LLaVA and LLaVA-NeXT checkpoints. Ascend and CUDA launch paths need full on-device qualification. The model smoke observations establish integration on synthetic inputs. They do not establish real-document OCR accuracy or accelerator performance.
+Install the [Ascend runtime](docs/ASCEND_RUNTIME.md) on a supported host and select `npu:0`. The runtime stops if the selected device cannot initialize. The repository's software and public-weight CPU checks cover a separate execution environment. PG has not recorded on-card accuracy or performance for this release.
 
-To reproduce the software checks after installing the documented CPU and document dependencies, run `bash scripts/check-pg-llava.sh`.
+Run the software checks from the repository root with `bash scripts/check-pg-llava.sh`.
 
 ---
 
