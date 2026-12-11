@@ -8,6 +8,7 @@ import unittest
 from PIL import Image
 
 from pg_llava import LlavaRuntime, RuntimeConfig
+from pg_llava.benchmark import benchmark
 from pg_llava.media import decode_video
 
 
@@ -105,6 +106,14 @@ class CPUCheckpointTests(unittest.TestCase):
             self.assertGreaterEqual(multimodal.output_tokens, 1)
             self.assertLessEqual(multimodal.output_tokens, 2)
             self.assertTrue((path / "model.safetensors").is_file())
+            if family == "llava":
+                profile = benchmark(
+                    lambda: runtime.generate("describe", images=[sample], max_new_tokens=2),
+                    warmups=1, runs=2,
+                )
+                self.assertEqual(profile["input_token_counts"], [multimodal.input_tokens] * 2)
+                self.assertGreater(profile["generate_ms"]["median"], 0)
+                self.assertGreater(profile["output_tokens_per_generate_second"], 0)
 
 
 @unittest.skipUnless(find_spec("av"), "video dependencies not installed")
