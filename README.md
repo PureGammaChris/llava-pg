@@ -1,3 +1,20 @@
+# LLaVA PG
+
+This fork adds a standalone runtime for LLaVA, LLaVA-NeXT and LLaVA-OneVision checkpoints, with explicit Huawei Ascend (CANN and torch_npu), NVIDIA CUDA and CPU paths. Upstream model recipes and weights remain attributed to the original projects.
+
+| Start here | What it covers |
+| --- | --- |
+| [Inference and hardware qualification](docs/ASCEND_RUNTIME.md) | Device preflight, single- and multi-image inference, visual chat, short video and serial profiling |
+| [Scanned document workflow](pg_documents/README.md) | PDF rasterization, a synthetic Chinese scan, OCR field and table extraction, strict JSON verification |
+| [Reproducible evaluation](pg_eval/README.md) | Held-out task splits by source group, label isolation, deterministic verification and model comparisons |
+| [Qwen-VL companion fork](https://github.com/PureGammaChris/qwen-vl-pg) | Accelerator serving, Qwen3-VL LoRA, quantization and response distillation workflows |
+
+**Validation status** — The public OneVision 0.5B checkpoint ran text and visual inference on CPU. Local tests also exercise tiny LLaVA and LLaVA-NeXT checkpoints. Ascend and CUDA launch paths need full on-device qualification. The model smoke observations establish integration on synthetic inputs. They do not establish real-document OCR accuracy or accelerator performance.
+
+To reproduce the software checks after installing the documented CPU and document dependencies, run `bash scripts/check-pg-llava.sh`.
+
+---
+
 # 🌋 LLaVA: Large Language and Vision Assistant
 
 *Visual instruction tuning towards large language and vision models with GPT-4 level capabilities.*
