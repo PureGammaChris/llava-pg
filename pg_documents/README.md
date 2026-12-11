@@ -10,11 +10,19 @@ font=$(fc-match 'Noto Sans CJK SC' -f '%{file}')
 font_index=$(fc-match 'Noto Sans CJK SC' -f '%{index}')
 python -m pg_documents.demo sample --font "$font" --font-index "$font_index"
 
-python -m pg_documents prepare sample/synthetic-scan.pdf pages --dpi 144
+python -m pg_documents prepare sample/synthetic-scan.pdf pages --dpi 72
 prompt=$(python -m pg_documents prompt --page 1 --field document_id --field amount)
 ```
 
-Give `pages/page-0001.png` and `$prompt` to the inference CLI. Store the generated text as `response.json`. Supply the gold file separately when computing scores.
+With the [LLaVA inference package installed](../docs/ASCEND_RUNTIME.md), pass the generated image and prompt to the runtime. The example uses an offline OneVision snapshot on Ascend. Use the corresponding device only after preflight.
+
+```sh
+python -m pg_llava infer --device npu:0 --offline --model /models/onevision-0.5b \
+  --image pages/page-0001.png --prompt "$prompt" --max-new-tokens 192 > run.json
+python -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["text"])' < run.json > response.json
+```
+
+Save the raw response and supply the gold file separately when computing scores. A small model can omit fields, emit extra text, or miss tiny characters. Retain failures in benchmark results.
 
 ```sh
 python -m pg_documents validate response.json \
