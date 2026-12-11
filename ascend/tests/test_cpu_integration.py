@@ -1,0 +1,111 @@
+"""Exercise real HF model/processor integration with an offline tiny checkpoint."""
+
+from importlib.util import find_spec
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from PIL import Image
+
+from pg_llava import LlavaRuntime, RuntimeConfig
+from pg_llava.media import decode_video
+
+
+@unittest.skipUnless(
+    all(find_spec(name) for name in ("torch", "torchvision", "transformers")), "model dependencies not installed",
+)
+class CPUCheckpointTests(unittest.TestCase):
+    def test_tiny_llava_safetensors_and_text_image_generation(self):
+        import torch
+        from tokenizers import Tokenizer
+        from tokenizers.models import WordLevel
+        from tokenizers.pre_tokenizers import WhitespaceSplit
+        from transformers import (
+            CLIPImageProcessor,
+            CLIPVisionConfig,
+            LlamaConfig,
+            LlavaConfig,
+            LlavaForConditionalGeneration,
+            LlavaProcessor,
+            PreTrainedTokenizerFast,
+        )
+
+        # Deterministic random weights verify tensor shapes, serialized assets and
+        # real generation. They do not stand in for a quality benchmark.
+        with TemporaryDirectory() as temp, torch.random.fork_rng(devices=[]):
+            torch.manual_seed(17)
+            path = Path(temp)
+            text_config = LlamaConfig(
+                vocab_size=16, hidden_size=16, intermediate_size=24, num_hidden_layers=1,
+                num_attention_heads=2, num_key_value_heads=2, max_position_embeddings=64,
+                pad_token_id=0, bos_token_id=1, eos_token_id=2,
+            )
+            vision_config = CLIPVisionConfig(
+                image_size=8, patch_size=4, hidden_size=16, intermediate_size=24,
+                num_hidden_layers=2, num_attention_heads=2,
+            )
+            config = LlavaConfig(
+                text_config=text_config.to_dict(), vision_config=vision_config.to_dict(),
+                image_token_index=3,
+            )
+            LlavaForConditionalGeneration(config).save_pretrained(path, safe_serialization=True)
+
+            raw_tokenizer = Tokenizer(WordLevel({
+                "[PAD]": 0, "[BOS]": 1, "[EOS]": 2, "<image>": 3, "[UNK]": 4, "describe": 5,
+            }, unk_token="[UNK]"))
+            raw_tokenizer.pre_tokenizer = WhitespaceSplit()
+            tokenizer = PreTrainedTokenizerFast(
+                tokenizer_object=raw_tokenizer, pad_token="[PAD]", bos_token="[BOS]",
+                eos_token="[EOS]", unk_token="[UNK]", additional_special_tokens=["<image>"],
+            )
+            processor = LlavaProcessor(
+                image_processor=CLIPImageProcessor(
+                    size={"shortest_edge": 8}, crop_size={"height": 8, "width": 8},
+                ),
+                tokenizer=tokenizer, patch_size=4, num_additional_image_tokens=1,
+                vision_feature_select_strategy="default",
+                chat_template=(
+                    "{% for message in messages %}{% for part in message.content %}"
+                    "{% if part.type == 'image' %}<image> {% else %}{{ part.text }} {% endif %}"
+                    "{% endfor %}{% endfor %}"
+                ),
+            )
+            processor.save_pretrained(path)
+            sample = path / "sample.png"
+            Image.new("RGB", (8, 8), "#aabbcc").save(sample)
+
+            runtime = LlavaRuntime.load(RuntimeConfig(str(path), device="cpu", offline=True))
+            text_only = runtime.generate("describe", max_new_tokens=2)
+            multimodal = runtime.generate("describe", images=[sample], max_new_tokens=2)
+            self.assertEqual(multimodal.device, "cpu")
+            self.assertEqual(multimodal.model_type, "llava")
+            self.assertEqual(multimodal.input_tokens - text_only.input_tokens, 4)
+            self.assertGreaterEqual(multimodal.output_tokens, 1)
+            self.assertLessEqual(multimodal.output_tokens, 2)
+            self.assertTrue((path / "model.safetensors").is_file())
+
+
+@unittest.skipUnless(find_spec("av"), "video dependencies not installed")
+class CPUVideoDecodeTests(unittest.TestCase):
+    def test_short_mp4_samples_preserve_temporal_order(self):
+        import av
+        import numpy as np
+
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "colors.mp4"
+            with av.open(str(path), mode="w") as output:
+                stream = output.add_stream("mpeg4", rate=4)
+                stream.width = stream.height = 32
+                stream.pix_fmt = "yuv420p"
+                for index in range(8):
+                    array = np.zeros((32, 32, 3), dtype=np.uint8)
+                    array[:, :, 0 if index < 4 else 2] = 255
+                    for packet in stream.encode(av.VideoFrame.from_ndarray(array, format="rgb24")):
+                        output.mux(packet)
+                for packet in stream.encode():
+                    output.mux(packet)
+
+            frames = decode_video(path, 4)
+            self.assertEqual(len(frames), 4)
+            self.assertGreater(frames[0][0, 0, 0], frames[0][0, 0, 2])
+            self.assertGreater(frames[-1][0, 0, 2], frames[-1][0, 0, 0])

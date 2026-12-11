@@ -1,0 +1,117 @@
+"""Local media loading with explicit resource bounds."""
+
+from __future__ import annotations
+
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+from typing import Iterator, Sequence
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+MAX_IMAGE_PIXELS = 12_000_000
+MAX_TOTAL_IMAGE_PIXELS = 24_000_000
+MAX_VIDEO_BYTES = 64 * 1024 * 1024
+MAX_VIDEO_FRAME_PIXELS = 2_100_000
+MAX_VIDEO_SECONDS = 30
+MAX_SOURCE_FRAMES = 900
+MAX_VIDEO_FRAMES = 16
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+
+
+def _local_file(value: str | Path, limit: int) -> Path:
+    path = Path(value)
+    if not path.is_file():
+        raise ValueError(f"media path is not a regular local file: {path}")
+    if path.stat().st_size > limit:
+        raise ValueError(f"media exceeds {limit} bytes: {path.name}")
+    return path
+
+
+@contextmanager
+def read_images(values: Sequence[str | Path]) -> Iterator[list[Image.Image]]:
+    with ExitStack() as stack:
+        result: list[Image.Image] = []
+        pixel_count = 0
+        for value in values:
+            path = _local_file(value, MAX_IMAGE_BYTES)
+            try:
+                with Image.open(path, formats=IMAGE_FORMATS) as candidate:
+                    pixels = candidate.width * candidate.height
+                    pixel_count += pixels
+                    if pixels > MAX_IMAGE_PIXELS or pixel_count > MAX_TOTAL_IMAGE_PIXELS:
+                        raise ValueError("image pixel budget exceeded")
+                    if getattr(candidate, "is_animated", False):
+                        raise ValueError("animated images must be converted to still images")
+                    # Create an independently owned RGB image and close it with the request.
+                    normalized = ImageOps.exif_transpose(candidate)
+                    try:
+                        rgb = normalized.convert("RGB")
+                        stack.callback(rgb.close)
+                        result.append(rgb)
+                    finally:
+                        normalized.close()
+            except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
+                raise ValueError(f"unable to decode local image {path.name}") from exc
+        yield result
+
+
+def decode_video(value: str | Path, frame_count: int) -> list:
+    """Decode an ordinary short MP4/MOV and sample its timeline into RGB arrays."""
+    if type(frame_count) is not int or not 1 <= frame_count <= MAX_VIDEO_FRAMES:
+        raise ValueError(f"video_frames must be between 1 and {MAX_VIDEO_FRAMES}")
+    path = _local_file(value, MAX_VIDEO_BYTES)
+    if path.suffix.lower() not in {".mp4", ".mov"}:
+        raise ValueError("video input must be a local MP4 or MOV")
+    try:
+        import av
+    except ImportError as exc:
+        raise RuntimeError("install the package's video extra before using --video") from exc
+
+    sampled = []
+    last = None
+    try:
+        # Pass an opened file to disable FFmpeg URL/protocol handling at the entry point.
+        with path.open("rb") as raw, av.open(raw, format="mov", mode="r", options={"enable_drefs": "0"}) as container:
+            if not container.streams.video:
+                raise ValueError("video input contains no video stream")
+            stream = container.streams.video[0]
+            if not stream.time_base or stream.duration is None:
+                raise ValueError("video stream must report its duration")
+            duration = float(stream.duration * stream.time_base)
+            if not 0 < duration <= MAX_VIDEO_SECONDS:
+                raise ValueError(f"video must be at most {MAX_VIDEO_SECONDS} seconds")
+            if not 0 < stream.width * stream.height <= MAX_VIDEO_FRAME_PIXELS:
+                raise ValueError("video frame pixel budget exceeded")
+            stream.codec_context.thread_count = 1
+            marks = [index * duration / frame_count for index in range(frame_count)]
+            origin = None
+            geometry = None
+            for index, frame in enumerate(container.decode(stream)):
+                if index >= MAX_SOURCE_FRAMES:
+                    raise ValueError(f"video exceeds {MAX_SOURCE_FRAMES} decoded frames")
+                if not 0 < frame.width * frame.height <= MAX_VIDEO_FRAME_PIXELS:
+                    raise ValueError("video frame pixel budget exceeded")
+                if geometry is None:
+                    geometry = (frame.width, frame.height)
+                elif geometry != (frame.width, frame.height):
+                    raise ValueError("video frame geometry changed during decoding")
+                if frame.time is None:
+                    raise ValueError("video frame lacks a presentation timestamp")
+                if origin is None:
+                    origin = frame.time
+                relative_time = frame.time - origin
+                if not 0 <= relative_time <= MAX_VIDEO_SECONDS:
+                    raise ValueError("video timestamp is outside the supported timeline")
+                last = frame
+                if len(sampled) < len(marks) and relative_time >= marks[len(sampled)]:
+                    array = frame.to_ndarray(format="rgb24")
+                    while len(sampled) < len(marks) and relative_time >= marks[len(sampled)]:
+                        sampled.append(array)
+            if last is None:
+                raise ValueError("video contains no decoded frames")
+            if len(sampled) < frame_count:
+                sampled.extend([last.to_ndarray(format="rgb24")] * (frame_count - len(sampled)))
+    except (av.error.FFmpegError, OSError) as exc:
+        raise ValueError(f"unable to decode local video {path.name}") from exc
+    return sampled
