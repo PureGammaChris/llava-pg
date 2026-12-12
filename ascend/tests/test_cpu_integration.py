@@ -118,25 +118,66 @@ class CPUCheckpointTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("av"), "video dependencies not installed")
 class CPUVideoDecodeTests(unittest.TestCase):
-    def test_short_mp4_samples_preserve_temporal_order(self):
+    def _write_video(self, path, frames, rotation=0):
         import av
+
+        with av.open(str(path), mode="w") as output:
+            stream = output.add_stream("mpeg4", rate=4)
+            stream.height, stream.width = frames[0].shape[:2]
+            stream.pix_fmt = "yuv420p"
+            if rotation:
+                stream.set_display_rotation(rotation)
+            for frame in frames:
+                for packet in stream.encode(av.VideoFrame.from_ndarray(frame, format="rgb24")):
+                    output.mux(packet)
+            for packet in stream.encode():
+                output.mux(packet)
+
+    def test_short_mp4_samples_follow_frame_display_intervals(self):
         import numpy as np
 
         with TemporaryDirectory() as temp:
             path = Path(temp) / "colors.mp4"
-            with av.open(str(path), mode="w") as output:
-                stream = output.add_stream("mpeg4", rate=4)
-                stream.width = stream.height = 32
-                stream.pix_fmt = "yuv420p"
-                for index in range(8):
-                    array = np.zeros((32, 32, 3), dtype=np.uint8)
-                    array[:, :, 0 if index < 4 else 2] = 255
-                    for packet in stream.encode(av.VideoFrame.from_ndarray(array, format="rgb24")):
-                        output.mux(packet)
-                for packet in stream.encode():
-                    output.mux(packet)
+            frames = []
+            for index in range(8):
+                array = np.zeros((32, 32, 3), dtype=np.uint8)
+                array[:, :, 0 if index < 4 else 2] = 255
+                frames.append(array)
+            self._write_video(path, frames)
 
-            frames = decode_video(path, 4)
-            self.assertEqual(len(frames), 4)
-            self.assertGreater(frames[0][0, 0, 0], frames[0][0, 0, 2])
-            self.assertGreater(frames[-1][0, 0, 2], frames[-1][0, 0, 0])
+            for count, expected in (
+                (4, ["red", "red", "blue", "blue"]),
+                (5, ["red", "red", "red", "blue", "blue"]),
+            ):
+                with self.subTest(samples=count):
+                    frames = decode_video(path, count)
+                    colors = [("red", "green", "blue")[frame[0, 0].argmax()] for frame in frames]
+                    self.assertEqual(colors, expected)
+
+    def test_video_samples_respect_display_rotation(self):
+        from av.video.stream import VideoStream
+        import numpy as np
+
+        if not hasattr(VideoStream, "set_display_rotation"):
+            self.skipTest("writing rotation fixtures requires PyAV 17.1 or newer")
+
+        frame = np.zeros((16, 32, 3), dtype=np.uint8)
+        frame[:8, :16, 0] = 255
+        frame[:8, 16:, 1] = 255
+        frame[8:, :16, 2] = 255
+        frame[8:, 16:, :] = 255
+        source = [frame, frame[::-1].copy()]
+        with TemporaryDirectory() as temp:
+            base = Path(temp) / "base.mp4"
+            self._write_video(base, source)
+            reference = decode_video(base, 4)
+            self.assertEqual(reference[0].shape, (16, 32, 3))
+
+            for extension in ("mov", "mp4"):
+                for degrees in (0, 90, 180, 270):
+                    with self.subTest(extension=extension, degrees=degrees):
+                        path = Path(temp) / f"rotate-{degrees}.{extension}"
+                        self._write_video(path, source, rotation=degrees)
+                        for sample, original in zip(decode_video(path, 4), reference, strict=True):
+                            self.assertTrue(sample.flags.c_contiguous)
+                            np.testing.assert_array_equal(sample, np.rot90(original, degrees // 90))
