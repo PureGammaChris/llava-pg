@@ -84,6 +84,37 @@ class IntakeTests(unittest.TestCase):
             prepare(source, self.root / "too-many-pages", Limits(max_pages=1))
         self.assertEqual(sorted(x.name for x in self.root.iterdir()), ["raster", "scanned.pdf"])
 
+    def test_pdf_raster_preserves_filled_form_text(self):
+        # The filled widget has no appearance stream. A PDF viewer paints its
+        # stored field value through the document's form environment.
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /NeedAppearances true "
+            b"/DR << /Font << /Helv 4 0 R >> >> /DA (/Helv 14 Tf 0 g) >> >>",
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Resources << >> /Annots [5 0 R] >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (Invoice) /V (1234) "
+            b"/Rect [20 35 180 65] /P 3 0 R /F 4 /DA (/Helv 14 Tf 0 g) >>",
+        ]
+        contents = bytearray(b"%PDF-1.7\n")
+        index = [b"0000000000 65535 f \n"]
+        for number, obj in enumerate(objects, 1):
+            index.append(f"{len(contents):010d} 00000 n \n".encode("ascii"))
+            contents.extend(f"{number} 0 obj\n".encode("ascii") + obj + b"\nendobj\n")
+        xref = len(contents)
+        contents.extend(f"xref\n0 {len(index)}\n".encode("ascii") + b"".join(index))
+        contents.extend(f"trailer\n<< /Root 1 0 R /Size {len(index)} >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
+        source = self.root / "filled-form.pdf"
+        source.write_bytes(contents)
+
+        bundle = self.root / "raster"
+        result = prepare(source, bundle, Limits(dpi=72))
+        with Image.open(bundle / result["pages"][0]["image"]) as raster:
+            self.assertEqual(raster.size, (200, 100))
+            self.assertEqual(raster.getpixel((0, 0)), (255, 255, 255))
+            with raster.crop((20, 35, 180, 65)) as field:
+                self.assertLess(field.getextrema()[0][0], 64)
+
     def test_animated_png_rejected(self):
         path = self.root / "animated.png"
         with Image.new("RGB", (10, 10), "white") as first, Image.new("RGB", (10, 10), "black") as second:

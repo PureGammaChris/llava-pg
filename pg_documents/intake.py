@@ -104,6 +104,10 @@ def prepare(source: Path, destination: Path, limits: Limits = Limits()) -> dict:
                         "dpi": limits.dpi}
             scale = limits.dpi / 72
             with pdfium.PdfDocument(data) as pdf:
+                if pdf.get_formtype() == pdfium.raw.FORMTYPE_ACRO_FORM:
+                    # Initialize static form drawing before loading any pages.
+                    forms = pdfium.raw.FPDF_FORMFILLINFO(version=2, xfa_disabled=True)
+                    pdf.init_forms(forms)
                 if not 1 <= len(pdf) <= limits.max_pages:
                     raise ValueError("PDF page count is outside the allowed range")
                 for index in range(len(pdf)):
