@@ -42,6 +42,22 @@ class IntakeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "destination already exists"):
             prepare(path, bundle)
 
+    def test_grayscale_png_alpha_is_composited_on_white(self):
+        path = self.root / "grayscale-alpha.png"
+        with Image.new("LA", (3, 1)) as image:
+            image.putpixel((0, 0), (0, 0))
+            image.putpixel((1, 0), (0, 128))
+            image.putpixel((2, 0), (42, 255))
+            image.save(path)
+
+        bundle = self.root / "grayscale"
+        result = prepare(path, bundle)
+        with Image.open(bundle / result["pages"][0]["image"]) as raster:
+            self.assertEqual(raster.mode, "RGB")
+            self.assertEqual([raster.getpixel((x, 0)) for x in range(3)], [
+                (255, 255, 255), (127, 127, 127), (42, 42, 42),
+            ])
+
     def test_exif_orientation_applied_then_removed(self):
         path = self.root / "rotated.jpg"
         with Image.new("RGB", (12, 5), "black") as image:

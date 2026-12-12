@@ -67,7 +67,7 @@ def write_page(image, stage: Path, page_number: int) -> dict:
 
     # Recreate the image from pixels to omit EXIF, ICC, text chunks and file metadata.
     with Image.new("RGB", image.size, "white") as clean:
-        if image.mode == "RGBA" or "transparency" in image.info:
+        if "A" in image.getbands() or "transparency" in image.info:
             with image.convert("RGBA") as rgba:
                 with rgba.getchannel("A") as alpha:
                     clean.paste(rgba, mask=alpha)
