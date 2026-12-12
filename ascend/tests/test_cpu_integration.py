@@ -118,7 +118,7 @@ class CPUCheckpointTests(unittest.TestCase):
 
 @unittest.skipUnless(find_spec("av"), "video dependencies not installed")
 class CPUVideoDecodeTests(unittest.TestCase):
-    def test_short_mp4_samples_preserve_temporal_order(self):
+    def test_short_mp4_samples_follow_frame_display_intervals(self):
         import av
         import numpy as np
 
@@ -136,7 +136,11 @@ class CPUVideoDecodeTests(unittest.TestCase):
                 for packet in stream.encode():
                     output.mux(packet)
 
-            frames = decode_video(path, 4)
-            self.assertEqual(len(frames), 4)
-            self.assertGreater(frames[0][0, 0, 0], frames[0][0, 0, 2])
-            self.assertGreater(frames[-1][0, 0, 2], frames[-1][0, 0, 0])
+            for count, expected in (
+                (4, ["red", "red", "blue", "blue"]),
+                (5, ["red", "red", "red", "blue", "blue"]),
+            ):
+                with self.subTest(samples=count):
+                    frames = decode_video(path, count)
+                    colors = [("red", "green", "blue")[frame[0, 0].argmax()] for frame in frames]
+                    self.assertEqual(colors, expected)
