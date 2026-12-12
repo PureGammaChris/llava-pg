@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from struct import Struct
 from typing import Iterator, Sequence
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -17,6 +18,12 @@ MAX_VIDEO_SECONDS = 30
 MAX_SOURCE_FRAMES = 900
 MAX_VIDEO_FRAMES = 16
 IMAGE_FORMATS = ("JPEG", "PNG", "WEBP")
+_DISPLAY_MATRIX = Struct("=9i")
+_DISPLAY_QUARTER_TURNS = {
+    (0, -65536, 65536, 0): 1,
+    (-65536, 0, 0, -65536): 2,
+    (0, 65536, -65536, 0): 3,
+}
 
 
 def _local_file(value: str | Path, limit: int) -> Path:
@@ -56,8 +63,24 @@ def read_images(values: Sequence[str | Path]) -> Iterator[list[Image.Image]]:
         yield result
 
 
+def _displayed_frame_rgb(frame):
+    rgb = frame.to_ndarray(format="rgb24")
+    matrix = frame.side_data.get("DISPLAYMATRIX")
+    if matrix is None or matrix.buffer_size != _DISPLAY_MATRIX.size:
+        return rgb
+    # PyAV 13 and 14 expose the FFmpeg side data without a rotation property.
+    # The 16.16 linear coefficients describe a counterclockwise quarter turn.
+    a, b, u, c, d, v, _, _, w = _DISPLAY_MATRIX.unpack(matrix)
+    turns = _DISPLAY_QUARTER_TURNS.get((a, b, c, d))
+    if turns is None or (u, v, w) != (0, 0, 1 << 30):
+        return rgb
+    import numpy as np
+
+    return np.ascontiguousarray(np.rot90(rgb, turns))
+
+
 def decode_video(value: str | Path, frame_count: int) -> list:
-    """Decode a short MP4/MOV and sample the displayed frames at evenly spaced times."""
+    """Sample a short MP4/MOV evenly and apply quarter-turn display rotation."""
     if type(frame_count) is not int or not 1 <= frame_count <= MAX_VIDEO_FRAMES:
         raise ValueError(f"video_frames must be between 1 and {MAX_VIDEO_FRAMES}")
     path = _local_file(value, MAX_VIDEO_BYTES)
@@ -110,14 +133,16 @@ def decode_video(value: str | Path, frame_count: int) -> list:
                     last is not None and len(sampled) < len(marks)
                     and marks[len(sampled)] < relative_time
                 ):
-                    array = last.to_ndarray(format="rgb24")
+                    array = _displayed_frame_rgb(last)
                     while len(sampled) < len(marks) and marks[len(sampled)] < relative_time:
                         sampled.append(array)
                 last, previous_time = frame, relative_time
             if last is None:
                 raise ValueError("video contains no decoded frames")
             if len(sampled) < frame_count:
-                sampled.extend([last.to_ndarray(format="rgb24")] * (frame_count - len(sampled)))
+                sampled.extend([_displayed_frame_rgb(last)] * (frame_count - len(sampled)))
+            if any(frame.shape != sampled[0].shape for frame in sampled[1:]):
+                raise ValueError("video frame display geometry changed during decoding")
     except (av.error.FFmpegError, OSError) as exc:
         raise ValueError(f"unable to decode local video {path.name}") from exc
     return sampled
