@@ -50,14 +50,17 @@ def read_images(values: Sequence[str | Path]) -> Iterator[list[Image.Image]]:
                         raise ValueError("image pixel budget exceeded")
                     if getattr(candidate, "is_animated", False):
                         raise ValueError("animated images must be converted to still images")
-                    # Create an independently owned RGB image and close it with the request.
-                    normalized = ImageOps.exif_transpose(candidate)
-                    try:
-                        rgb = normalized.convert("RGB")
-                        stack.callback(rgb.close)
+                    with ImageOps.exif_transpose(candidate) as normalized:
+                        if "A" in normalized.getbands() or "transparency" in normalized.info:
+                            # Match the white background used for document rasters.
+                            with normalized.convert("RGBA") as rgba, rgba.getchannel("A") as alpha:
+                                rgb = Image.new("RGB", normalized.size, "white")
+                                stack.callback(rgb.close)
+                                rgb.paste(rgba, mask=alpha)
+                        else:
+                            rgb = normalized.convert("RGB")
+                            stack.callback(rgb.close)
                         result.append(rgb)
-                    finally:
-                        normalized.close()
             except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
                 raise ValueError(f"unable to decode local image {path.name}") from exc
         yield result

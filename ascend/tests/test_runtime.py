@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from PIL import Image
+from PIL import Image, features
 
 from pg_llava import Generation, LlavaRuntime, RuntimeConfig, Turn
 from pg_llava.benchmark import benchmark
@@ -117,6 +117,35 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(result[0].getpixel((0, 0)), (8, 8, 8))
             with self.assertRaises(ValueError):
                 result[0].getpixel((0, 0))
+
+    def test_transparent_image_pixels_are_composited_on_white(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            rgba = root / "rgba.png"
+            grayscale = root / "gray-alpha.png"
+            palette = root / "palette.png"
+            paths = [rgba, grayscale, palette]
+            with Image.new("RGBA", (3, 1)) as image:
+                image.putdata([(12, 34, 56, 0), (0, 0, 0, 128), (0, 0, 0, 255)])
+                image.save(rgba)
+                if features.check("webp"):
+                    webp = root / "rgba.webp"
+                    image.save(webp, lossless=True)
+                    paths.append(webp)
+            with Image.new("LA", (3, 1)) as image:
+                image.putdata([(12, 0), (0, 128), (0, 255)])
+                image.save(grayscale)
+            with Image.new("P", (3, 1)) as image:
+                image.putpalette([12, 34, 56, 0, 0, 0, 0, 0, 0])
+                image.putdata([0, 1, 2])
+                image.save(palette, transparency=bytes([0, 128, 255]))
+
+            for path in paths:
+                with self.subTest(image=path.name), read_images([path]) as result:
+                    self.assertEqual(result[0].mode, "RGB")
+                    self.assertEqual([result[0].getpixel((x, 0)) for x in range(3)], [
+                        (255, 255, 255), (127, 127, 127), (0, 0, 0),
+                    ])
 
     def test_bad_input_and_pixel_budget_are_rejected(self):
         with TemporaryDirectory() as temp:
