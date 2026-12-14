@@ -58,6 +58,23 @@ python -m pg_document_review second-read --report extraction.json \
 
 结果文件保留报告摘要、页码、复读值和该页的对照结果。比如 `match` 表示去除首尾空白并统一 Unicode NFC 后一致，`primary_unread` 表示原始抽取未读出字段区。即使金额一致，仍须回看原件，按[人工复核流程](../pg_document_review/README.md)另行填写决定。模型返回错误页码、多余字段或不完整答案时，命令退出码为 2，不写入新结果。
 
+## 离线核对多页复读结果
+
+若要核对同一份发票的第 1 页和第 2 页，复读时加 `--include-response`，在私有文件中保留校验过的原始回答。默认输出及旧版文件仅保留解析值和摘要，无法重放，需要重新复读。
+
+```bash
+python -m pg_document_review second-read --report extraction.json \
+  --source invoice.pdf --page 1 --include-response --output read-1.json &&
+python -m pg_document_review second-read --report extraction.json \
+  --source invoice.pdf --page 2 --include-response --output read-2.json &&
+python -m pg_document_review queue --report extraction.json \
+  --second-read read-1.json --second-read read-2.json --output assisted-review.json
+```
+
+最后一条命令可以断网执行，无需原图或模型服务。它会核对报告原始字节的摘要、页码、栅格图标识、模型名和提示词摘要，重新解析保存的回答并逐字段比对。重复页面、跨报告引用、摘要不符或复读结果与保存的回答矛盾，都会让整个操作以退出码 2 结束，不生成队列。校验只能发现文件间的不一致，不能证明服务身份或权重来源。
+
+在队列的 `second_reads.fields` 中按字段查看各页复读结果，`pages` 记录文件和回答摘要。只传一页也可以，`pages_without_second_read` 会列出未复读的页面，避免与已复读但返回空值的情况混淆。原始回答不会复制进队列，字段值仍需妥善保管。复读意见不改变原始候选值或人工决定模板。仅 1214 读出的新金额需要人工对照原件后填写 `correct`，不能直接 `accept`。
+
 ## 质量和耗时如何一起比较
 
 [官方模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)给出的 Terminal-Bench 4.1 得分从 1017 的 39.2 提高到 1214 的 61.1，OSWorld V2.1 从 78.9 提高到 83.3。官方将等待时间的改善归因于并行调用工具。以上是上游评测。PG 对照时需要单独测量本地端到端时间。

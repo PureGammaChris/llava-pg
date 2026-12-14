@@ -6,7 +6,7 @@
 
 [Compare against the 1214 release](docs/DEEPSEEK_1214.md) using a separate local server or an explicit hosted request. Check the 48 original shards offline and compare task success and median time. DeepSeek reports joint training on NVIDIA GPUs and Huawei Ascend 950DT. PG has not verified 1214 inference on Ascend hardware.
 
-For a disputed document field, use [a second reading of one verified page](pg_document_review/README.md#optional-second-reading-with-flash-1214). The local Flash service receives the selected raster and open field names. The reviewer retains the final decision.
+For a disputed document field, use [a second reading of one verified page](pg_document_review/README.md#optional-second-reading-with-flash-1214). The local Flash service receives the selected raster and open field names. You can [replay saved readings in the human review queue](pg_document_review/README.md#replay-saved-readings-offline) to see disagreements and gaps by page. The reviewer retains the final decision.
 
 [中文项目介绍和昇腾启动](README_CN.md)
 

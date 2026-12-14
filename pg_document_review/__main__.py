@@ -15,10 +15,14 @@ def main(argv=None):
         command.add_argument("--output", required=True, type=Path)
     queue = commands.choices["queue"]
     queue.add_argument("--include-agreed", action="store_true", help="list all extracted fields")
+    queue.add_argument("--second-read", type=Path, action="append", dest="readings",
+                       help="replay a saved second read with its response, repeat once per page")
     second = commands.choices["second-read"]
     second.add_argument("--source", required=True, type=Path, help="original PDF or the selected page's source image")
     second.add_argument("--page", required=True, type=int, help="one-based page in the extraction report")
     second.add_argument("--port", type=int, default=8001, help="local DeepSeek V4.1 Flash 1214 service port")
+    second.add_argument("--include-response", action="store_true",
+                        help="retain the exact validated response for offline replay in a queue")
     resolution = commands.choices["resolve"]
     resolution.add_argument("--decisions", required=True, type=Path)
     resolution.add_argument("--require-reviewed", action="store_true", help="require a decision on every field")
@@ -27,12 +31,17 @@ def main(argv=None):
         report, digest = read_json(args.report)
         if args.command == "queue":
             result = make_queue(report, digest, include_agreed=args.include_agreed)
+            if args.readings:
+                from .second_read import replay_readings
+
+                result["second_reads"] = replay_readings(report, digest, args.readings)
         elif args.command == "second-read":
             from .second_read import second_read
 
             if args.output.exists() or args.output.is_symlink() or not args.output.parent.is_dir():
                 raise ValueError("supply a new output path in an existing directory")
-            result = second_read(report, digest, source=args.source, page=args.page, port=args.port)
+            result = second_read(report, digest, source=args.source, page=args.page, port=args.port,
+                                 include_response=args.include_response)
         else:
             decisions, decisions_digest = read_json(args.decisions)
             result = resolve(report, digest, decisions, decisions_digest, require_reviewed=args.require_reviewed)

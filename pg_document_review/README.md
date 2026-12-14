@@ -25,6 +25,29 @@ The output binds each new reading to the original report and page. Compare it to
 
 Exit 0 means a private advisory file was written. A failed request, wrong model ID, incomplete generation, invalid page or invalid field set exits 2 without publishing. Even two matching readings require a separate human decision. The advisory file cannot be submitted to `resolve`.
 
+## Replay saved readings offline
+
+To compare a disputed field across pages, add `--include-response` when generating each advisory file. This stores the exact validated answer in addition to the parsed values. It can expose document contents. Keep these files in a private directory. The default omits the answer text, so older files and default outputs require a fresh reading for replay.
+
+For a two-page PDF, capture the answers locally, then run the final command with the service shut down.
+
+```bash
+python -m pg_document_review second-read --report extraction.json \
+  --source scan.pdf --page 1 --include-response --output read-1.json &&
+python -m pg_document_review second-read --report extraction.json \
+  --source scan.pdf --page 2 --include-response --output read-2.json &&
+python -m pg_document_review queue --report extraction.json \
+  --second-read read-1.json --second-read read-2.json --output assisted-review.json
+```
+
+The queue command requires the original extraction report and the saved files. It does not read source images or call a model. It checks the exact report digest, page and raster identity, reported model ID and reconstructed prompt. It hashes and parses the saved answer again, then recomputes every comparison against that page’s original observation. A duplicate page or any invalid file rejects the whole request with exit code 2. This detects inconsistencies. It cannot authenticate the author or a service that misreports its model.
+
+- `second_reads.pages` lists each supplied page in numerical order with the file and answer digests.
+- `second_reads.fields` groups observations by open field. `--include-agreed` expands the original queue only. The raw answer stays in the input file.
+- `second_reads.pages_without_second_read` lists missing pages. Omitted pages are distinct from readings that returned null. For example, pass just `--second-read read-2.json` to review a single page.
+
+The original candidates and empty decision template remain unchanged. If only Flash found a value, review the original raster and use `correct` when justified. A Flash observation alone cannot support `accept`.
+
 ## Record a decision
 
 Copy the queue's `decision_template` to a separate JSON file, enter a reviewer identifier and add decisions. For each decision use the exact `page` and `raster_sha256` from the queue's page inventory and record the reason. For example, a decision on a visible invoice identifier has this shape. Replace the example digest with the actual raster digest.

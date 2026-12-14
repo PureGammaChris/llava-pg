@@ -13,7 +13,7 @@ from PIL import Image
 from pypdfium2 import PdfDocument
 
 from pg_document_review.__main__ import main
-from pg_document_review.review import read_json, resolve
+from pg_document_review.review import make_queue, read_json, resolve
 from pg_document_review.second_read import second_read
 from pg_document_workflow import ExtractionSpec, extract_document, write_report
 from pg_documents.intake import Limits
@@ -154,3 +154,104 @@ class SecondReadTests(TestCase):
             main(self.args)
         self.assertNotIn("private details", err.getvalue())
         self.assertFalse(self.output.exists())
+
+    def save_read(self, page, invoice, *, retain=True):
+        source = self.images[page - 1]
+        path = self.root / f"read-{page}.json"
+        args = ["second-read", "--report", str(self.report), "--page", str(page),
+                "--source", str(source), "--output", str(path)]
+        answer = json.dumps({"page": page, "fields": {"invoice": invoice, "date": None}}, indent=2)
+        with patch.object(deepseek, "complete", return_value=self.reply(answer)):
+            self.assertEqual(main(args + (["--include-response"] if retain else [])), 0)
+        return path
+
+    def collect(self, *paths, include_agreed=False):
+        args = ["queue", "--report", str(self.report), "--output", str(self.output)]
+        for path in paths:
+            args.extend(["--second-read", str(path)])
+        with patch.object(deepseek, "complete", side_effect=AssertionError("unexpected inference")):
+            return main(args + (["--include-agreed"] if include_agreed else []))
+
+    def reject(self, *paths):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            self.collect(*paths)
+        self.assertEqual(error.exception.code, 2)
+        self.assertFalse(self.output.exists())
+
+    def test_replay_orders_pages_and_preserves_review_authority(self):
+        first = self.save_read(1, "ABC-001")
+        second = self.save_read(2, "NEW")
+        self.assertEqual(self.collect(second, first, include_agreed=True), 0)
+        queue, _ = read_json(self.output)
+        advice = queue.pop("second_reads")
+        self.assertTrue(advice["requires_human_review"])
+        self.assertEqual(advice["pages_without_second_read"], [])
+        self.assertEqual([p["file_sha256"] for p in advice["pages"]],
+                         [sha256(path.read_bytes()).hexdigest() for path in (first, second)])
+        self.assertEqual(advice["fields"]["invoice"], [
+            {"page": 1, "comparison": "match", "value": "ABC-001"},
+            {"page": 2, "comparison": "different", "value": "NEW"},
+        ])
+        self.assertNotIn("agreed", advice["fields"])
+        self.assertNotIn("response_text", self.output.read_text())
+        self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(queue, make_queue(self.original, self.digest, include_agreed=True))
+        evidence = {"page": 2, "raster_sha256": queue["pages"][1]["raster_sha256"]}
+        decisions = {**queue["decision_template"], "reviewer": "operator", "decisions": [{
+            "field": "invoice", "value": "NEW", "reason": "Read page 2.",
+            "action": "accept", "evidence": [evidence],
+        }]}
+        with self.assertRaisesRegex(ValueError, "exact value"):
+            resolve(self.original, self.digest, decisions, "0" * 64)
+
+    def test_replay_distinguishes_missing_page_from_null(self):
+        self.assertEqual(self.collect(self.save_read(2, None)), 0)
+        summary = read_json(self.output)[0]["second_reads"]
+        self.assertEqual(summary["pages_without_second_read"], [1])
+        self.assertEqual(summary["fields"]["invoice"], [
+            {"page": 2, "comparison": "second_null", "value": None},
+        ])
+
+    def test_hash_only_output_stays_private_and_cannot_be_replayed(self):
+        path = self.save_read(1, "ABC-001", retain=False)
+        self.assertNotIn("response_text", read_json(path)[0])
+        self.reject(path)
+
+    def test_replay_rejects_duplicate_and_cross_report_inputs(self):
+        path = self.save_read(1, "ABC-001")
+        copy = self.root / "copy.json"
+        copy.write_bytes(path.read_bytes())
+        self.reject(path, copy)
+        self.report.write_bytes(self.report.read_bytes() + b"\n")
+        self.reject(path)
+
+    def test_replay_recomputes_the_exact_response_and_comparison(self):
+        first = self.save_read(1, "ABC-001")
+        second = self.save_read(2, "ABC-002")
+        record, _ = read_json(second)
+        for key, replacement in (
+            ("evidence", {**record["evidence"], "raster_sha256": "f" * 64}),
+            ("evidence", {**record["evidence"], "source_page": True}),
+            ("requires_human_review", 1),
+            ("reported_model", "deepseek-flash"),
+            ("response_text", record["response_text"] + " "),
+            ("prompt_sha256", "0" * 64),
+            ("response_sha256", "0" * 64),
+            ("latency_ms", -1),
+            ("fields", {**record["fields"], "invoice": {"value": "ABC-002", "comparison": "different"}}),
+            ("fields", {**record["fields"], "date": {"value": "NEW", "comparison": "primary_null"}}),
+            ("decisions", []),
+        ):
+            with self.subTest(key=key):
+                second.write_text(json.dumps({**record, key: replacement}))
+                self.reject(first, second)
+
+    def test_replay_rejects_malformed_response_even_with_updated_hash(self):
+        path = self.save_read(1, "ABC-001")
+        record, _ = read_json(path)
+        for text in ('{"page":2,"fields":{"invoice":"ABC-001","date":null}}',
+                     '{"page":1,"fields":{"invoice":"A","invoice":"ABC-001","date":null}}',
+                     '{"page":1,"fields":{"invoice":"ABC-001","date":null},"action":"accept"}'):
+            path.write_text(json.dumps({**record, "response_text": text,
+                                        "response_sha256": sha256(text.encode()).hexdigest()}))
+            self.reject(path)
