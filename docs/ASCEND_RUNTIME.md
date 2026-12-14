@@ -1,5 +1,7 @@
 # PG LLaVA runtime on Huawei Ascend and NVIDIA CUDA
 
+For DeepSeek V4.1 Flash, use the [separate 1214 service and offline checks](DEEPSEEK_1214.md). The LLaVA runtime below requires its own model family.
+
 PG maintains this independent inference package for Hugging Face-format LLaVA checkpoints, with Huawei Ascend as the primary accelerator path. The original [LLaVA](https://github.com/haotian-liu/LLaVA) model, CUDA training scripts, and serving tools remain available with their original dependencies. The new package lives under `ascend/` and can use its own virtual environment.
 
 ## Models and validation

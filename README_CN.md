@@ -2,6 +2,10 @@
 
 **由 PG 维护。** 本仓库将上游 LLaVA、LLaVA-NeXT 和 LLaVA-OneVision 接入本地图像、视频和多页文档工作流。主要加速路径使用华为昇腾、CANN 与 TorchNPU。模型、权重与研究仍归上游项目署名。
 
+## DeepSeek V4.1 Flash 1214
+
+[权重下载、昇腾部署前检查与图文对照](docs/DEEPSEEK_1214.md)涵盖 48 个分片的离线检查、性能与耗时的帕累托比较、电脑操作和自我改进评测。官方使用英伟达 GPU 与华为昇腾 950DT 联合训练。PG 尚未完成 1214 昇腾实卡验收。
+
 ## 在华为昇腾卡上运行
 
 在目标主机安装与设备匹配的驱动、固件、CANN、PyTorch、TorchNPU 和 torchvision。按[环境兼容与安装说明](docs/ASCEND_RUNTIME.md#install-on-ascend)选择版本。下面的命令假设环境已激活，且 OneVision 权重已复制到本地目录。

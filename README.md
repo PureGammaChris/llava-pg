@@ -2,6 +2,10 @@
 
 **Maintained by PG.** LLaVA PG adapts the upstream LLaVA family for local visual inference and document processing. Its primary accelerator path uses Huawei Ascend with CANN and TorchNPU. CPU verification and a separate NVIDIA CUDA path remain available. The upstream projects retain credit for their models, weights and research.
 
+## DeepSeek V4.1 Flash 1214
+
+[Compare against the 1214 release](docs/DEEPSEEK_1214.md) using a separate local server or an explicit hosted request. Check the 48 original shards offline and compare task success and median time. DeepSeek reports joint training on NVIDIA GPUs and Huawei Ascend 950DT. PG has not verified 1214 inference on Ascend hardware.
+
 [中文项目介绍和昇腾启动](README_CN.md)
 
 | Start here | What it covers |
