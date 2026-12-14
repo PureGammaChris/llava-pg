@@ -42,6 +42,22 @@ python -m pg_llava.deepseek infer --port 8001 --image page.png --prompt '只返�
 python -m pg_llava.deepseek infer --hosted --image sample.png --prompt '只返回发票总额'
 ```
 
+## 复读有争议的文档字段
+
+在仓库根目录安装上面的源码包和 `pg_documents/requirements.txt` 中的依赖。先用 [OneVision 多页抽取](../pg_document_workflow/README.md)生成报告。假设发票总额在第 1 页和第 2 页有冲突，先看复核队列，再请本机的 1214 服务独立读取第 2 页。
+
+```bash
+python -m pg_document_review queue --report extraction.json --output review.json
+python -m pg_document_review second-read --report extraction.json \
+  --source invoice.pdf --page 2 --port 8001 --output page-2-second-read.json
+```
+
+`--page` 从 1 开始。PDF 传原件，多张图片按抽取时的顺序传对应的那一张原图。程序按报告中的 DPI 和资源限制重新渲染，核对原件与所选页 PNG 的 SHA-256。没有待复核字段、摘要不符或输出文件已存在时，不请求模型。
+
+此子命令只访问 `127.0.0.1`，要求服务返回完整模型名 `deepseek-ai/DeepSeek-V4.1-Flash-1214`。请求包含整张所选页图像、页码、待复核字段名和抄录说明，提示词不附上次模型的答案。请确认该本机服务允许处理整页内容。
+
+结果文件保留报告摘要、页码、复读值和该页的对照结果。比如 `match` 表示去除首尾空白并统一 Unicode NFC 后一致，`primary_unread` 表示原始抽取未读出字段区。即使金额一致，仍须回看原件，按[人工复核流程](../pg_document_review/README.md)另行填写决定。模型返回错误页码、多余字段或不完整答案时，命令退出码为 2，不写入新结果。
+
 ## 质量和耗时如何一起比较
 
 [官方模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)给出的 Terminal-Bench 4.1 得分从 1017 的 39.2 提高到 1214 的 61.1，OSWorld V2.1 从 78.9 提高到 83.3。官方将等待时间的改善归因于并行调用工具。以上是上游评测。PG 对照时需要单独测量本地端到端时间。
